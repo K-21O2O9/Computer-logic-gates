@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>O Level CS 2210: Logic Gates & Truth Tables</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Base styles for a clean, modern look */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            overscroll-behavior-y: none; /* Prevents pull-to-refresh on mobile canvas */
+        }
+
+        /* Hover effects for logic gate reference cards */
+        .gate-card {
+            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .gate-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Shadow for SVG gate icons */
+        .svg-gate {
+            filter: drop-shadow(0px 4px 6px rgba(0,0,0,0.1));
+        }
+
+        /* Workspace container styling */
+        #workspace-container {
+            position: relative; /* Essential for absolute positioning of nodes */
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 20px 20px;
+            background-color: #f1f5f9;
+            touch-action: none; /* Stops default touch scrolling during drag */
+            overflow: hidden;
+            border-radius: 0.75rem;
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.06);
+        }
+
+        /* Styles for draggable components (nodes) */
+        .builder-node {
+            position: absolute;
+            background: white;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 10px;
+            cursor: grab;
+            user-select: none;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            min-width: 80px;
+            transition: border-color 0.2s;
+            z-index: 10;
+        }
+        
+        .builder-node:active {
+            cursor: grabbing;
+        }
+
+        /* Active state for nodes outputting a '1' */
+        .builder-node.active-logic {
+            border-color: #3b82f6;
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.4);
+        }
+
+        /* Connection pin styles */
+        .connection-pin {
+            width: 14px;
+            height: 14px;
+            background-color: #94a3b8;
+            border: 2px solid white;
+            border-radius: 50%;
+            position: absolute;
+            cursor: crosshair;
+            z-index: 20;
+            transition: all 0.2s;
+        }
+
+        .connection-pin:hover {
+            transform: scale(1.3);
+            background-color: #3b82f6;
+        }
+
+        /* Active state for pins carrying a '1' signal */
+        .connection-pin.active {
+            background-color: #22c55e;
+        }
+
+        /* Magnetic snapping effect when wiring */
+        .connection-pin.snap-hover {
+            transform: scale(1.5);
+            background-color: #f59e0b;
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.6);
+            border-color: #f59e0b;
+        }
+
+        /* Pin positioning */
+        .pin-input { left: -8px; }
+        .pin-output { right: -8px; }
+        .pin-in-1-of-2 { top: 25%; }
+        .pin-in-2-of-2 { top: 75%; }
+        .pin-in-center { top: 50%; transform: translateY(-50%); }
+        .pin-out-center { top: 50%; transform: translateY(-50%); }
+
+        /* Canvas for drawing wires */
+        #wire-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Clicks pass through to workspace */
+            z-index: 5;
+        }
+
+        /* Wire styling */
+        .wire-path {
+            fill: none;
+            stroke: #cbd5e1;
+            stroke-width: 4;
+            stroke-linecap: round;
+            pointer-events: stroke; /* Make the stroke clickable for deletion */
+            cursor: pointer;
+            transition: stroke 0.2s, stroke-width 0.2s;
+        }
+
+        .wire-path:hover {
+            stroke-width: 6;
+            stroke: #ef4444; /* Red color indicates deletion on hover */
+        }
+
+        .wire-path.active {
+            stroke: #3b82f6; /* Blue for active wires */
+            filter: drop-shadow(0 0 4px rgba(59, 130, 246, 0.5));
+        }
+
+        /* Sidebar component items */
+        .palette-item {
+            cursor: grab;
+            transition: transform 0.1s;
+        }
+        .palette-item:active {
+            cursor: grabbing;
+            transform: scale(0.95);
+        }
+
+        /* Animations */
+        .fade-in {
+            animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .section-hidden {
+            display: none !important;
+        }
+
+        /* Mobile sidebar menus */
+        .offcanvas-menu {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 256px;
+            background-color: white;
+            z-index: 40;
+            transition: transform 0.3s ease-in-out;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+        
+        .offcanvas-left {
+            left: 0;
+            transform: translateX(-100%);
+            border-right: 1px solid #e2e8f0;
+        }
+        
+        .offcanvas-left.open {
+            transform: translateX(0);
+        }
+
+        .offcanvas-right {
+            right: 0;
+            transform: translateX(100%);
+            border-left: 1px solid #e2e8f0;
+        }
+
+        .offcanvas-right.open {
+            transform: translateX(0);
+        }
+
+        /* Trace table labels */
+        .trace-label-badge {
+            display: inline-block;
+            background-color: #e2e8f0;
+            color: #475569;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 0.125rem 0.375rem;
+            border-radius: 0.25rem;
+            margin-right: 0.5rem;
+        }
+        
+        /* Custom styling for algebraic functions to support overlines cleanly */
+        .algebra-expr {
+            font-family: monospace;
+            font-weight: bold;
+            font-size: 1rem;
+            line-height: 1.5;
+            display: inline-block;
+        }
+        .overline {
+            text-decoration: overline;
+            text-decoration-thickness: 2px;
+        }
+
+    </style>
+</head>
+<body class="antialiased flex flex-col min-h-screen">
+
+    <!-- Navigation Bar -->
+    <nav class="bg-slate-900 text-white sticky top-0 z-50 shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                
+                <!-- Logo -->
+                <div class="flex items-center space-x-3 cursor-pointer" onclick="switchSection('home')">
+                    <svg class="w-8 h-8 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"></path>
+                    </svg>
+                    <span class="font-bold text-xl tracking-tight hidden sm:block">O Level CS (2210) Logic</span>
+                    <span class="font-bold text-xl tracking-tight sm:hidden">CS Logic</span>
+                </div>
+
+                <!-- Desktop Nav -->
+                <div class="hidden md:block">
+                    <div class="ml-10 flex items-baseline space-x-4">
+                        <button onclick="switchSection('gates')" class="hover:bg-slate-700 px-3 py-2 rounded-md text-sm font-medium transition">Logic Gates Reference</button>
+                        <button onclick="switchSection('builder')" class="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-md text-sm font-medium transition shadow flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+                            Visual Circuit Builder
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Mobile Menu Button -->
+                <div class="md:hidden flex items-center">
+                    <button id="mobile-menu-btn" class="text-slate-300 hover:text-white focus:outline-none p-2">
+                        <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path id="hamburger-icon" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile Menu -->
+        <div id="mobile-menu" class="hidden md:hidden bg-slate-800 border-t border-slate-700 shadow-xl">
+            <div class="px-2 pt-2 pb-4 space-y-1 sm:px-3">
+                <button onclick="switchSection('gates'); closeMobileMenu();" class="text-left w-full hover:bg-slate-700 text-white block px-3 py-3 rounded-md text-base font-medium">Logic Gates Reference</button>
+                <button onclick="switchSection('builder'); closeMobileMenu();" class="text-left w-full bg-blue-600 hover:bg-blue-500 text-white block px-3 py-3 rounded-md text-base font-medium mt-2">Visual Circuit Builder</button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col relative h-full">
+        
+        <!-- Home Section -->
+        <section id="sec-home" class="fade-in flex flex-col items-center justify-center py-20 text-center">
+            <div class="w-24 h-24 bg-blue-100 rounded-full flex items-center justify-center mb-8 shadow-inner">
+                <svg class="w-12 h-12 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+            </div>
+            <h1 class="text-5xl md:text-6xl font-extrabold text-slate-900 mb-6 tracking-tight">Boolean Logic Masterclass</h1>
+            <p class="text-xl md:text-2xl text-slate-600 max-w-3xl mb-12">Dive into the fundamentals of computer circuitry. Learn logic gates, master truth tables, and build real interactive circuits.</p>
+            <div class="flex flex-col sm:flex-row gap-4">
+                <button onclick="switchSection('builder')" class="px-8 py-4 bg-blue-600 text-white font-bold rounded-xl shadow-lg hover:bg-blue-700 hover:shadow-xl transition transform hover:-translate-y-1 text-lg">Start Building Circuits</button>
+                <button onclick="switchSection('gates')" class="px-8 py-4 bg-white text-slate-700 border-2 border-slate-200 font-bold rounded-xl shadow-sm hover:bg-slate-50 hover:border-slate-300 transition text-lg">Study the Basics</button>
+            </div>
+        </section>
+
+        <!-- Logic Gates Reference Section -->
+        <section id="sec-gates" class="section-hidden fade-in pb-12">
+            <div class="mb-10 text-center">
+                <h2 class="text-3xl md:text-4xl font-bold text-slate-800 inline-block">Standard Logic Gates</h2>
+                <div class="h-1 w-24 bg-blue-500 mx-auto mt-4 rounded-full"></div>
+                <p class="mt-4 text-slate-600 max-w-2xl mx-auto text-lg">The fundamental building blocks of digital logic. Note the <strong>Algebraic Notation</strong> representing the logical functions.</p>
+            </div>
+            <!-- Grid for gate cards populated via JS -->
+            <div id="gate-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"></div>
+        </section>
+
+        <!-- Circuit Builder Workspace -->
+        <section id="sec-builder" class="section-hidden fade-in flex-grow flex flex-col h-[80vh] min-h-[600px] relative">
+            
+            <div class="mb-4 flex flex-col sm:flex-row justify-between items-end sm:items-center gap-4 z-30">
+                <div>
+                    <h2 class="text-2xl md:text-3xl font-bold text-slate-800">Visual Circuit Builder</h2>
+                    <p class="text-slate-500 text-sm md:text-base mt-1">Drag components onto the workspace. Connect colored pins to draw wires.</p>
+                </div>
+                
+                <div class="flex gap-2 w-full sm:w-auto justify-between sm:justify-end">
+                    <!-- Mobile Sidebar Controls -->
+                    <button id="toggle-palette-btn" class="md:hidden bg-white border border-slate-300 hover:bg-slate-50 px-3 py-2 rounded-lg shadow-sm flex items-center gap-2 text-sm font-medium text-slate-700">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                        Tools
+                    </button>
+                    <button id="toggle-trace-btn" class="md:hidden bg-white border border-slate-300 hover:bg-slate-50 px-3 py-2 rounded-lg shadow-sm flex items-center gap-2 text-sm font-medium text-slate-700">
+                        Table
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                    </button>
+                    <button onclick="builderClearWorkspace()" class="bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 hover:border-red-300 px-4 py-2 rounded-lg text-sm font-bold transition">
+                        Clear Workspace
+                    </button>
+                </div>
+            </div>
+
+            <!-- Builder Layout (Sidebars & Canvas) -->
+            <div class="flex-grow flex flex-col lg:flex-row h-full rounded-2xl shadow-md border border-slate-200 overflow-hidden relative bg-slate-50">
+                
+                <!-- Left Sidebar: Component Palette -->
+                <div id="palette-sidebar" class="offcanvas-menu offcanvas-left md:static md:transform-none md:border-r md:w-64 flex flex-col bg-white">
+                    <div class="p-4 border-b border-slate-100 flex justify-between items-center md:hidden">
+                        <h3 class="font-bold text-slate-800">Components</h3>
+                        <button class="text-slate-500 hover:text-slate-800" onclick="document.getElementById('palette-sidebar').classList.remove('open')">✕</button>
+                    </div>
+                    <div class="p-4 flex-grow overflow-y-auto">
+                        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 hidden md:block">Components</h3>
+                        
+                        <div class="space-y-3" id="palette-container">
+                            <!-- Input/Output Nodes -->
+                            <div class="palette-item bg-slate-50 border border-slate-200 rounded p-2 flex items-center justify-between shadow-sm hover:border-blue-300 hover:bg-blue-50 transition" data-type="INPUT">
+                                <span class="font-bold text-slate-700">Input Switch</span>
+                                <div class="w-8 h-8 rounded bg-slate-200 flex items-center justify-center font-mono font-bold text-xs">0/1</div>
+                            </div>
+                            
+                            <div class="palette-item bg-slate-50 border border-slate-200 rounded p-2 flex items-center justify-between shadow-sm hover:border-blue-300 hover:bg-blue-50 transition" data-type="OUTPUT">
+                                <span class="font-bold text-slate-700">Output Bulb</span>
+                                <div class="w-8 h-8 rounded-full border-2 border-slate-300 flex items-center justify-center">💡</div>
+                            </div>
+
+                            <hr class="border-slate-200 my-4">
+                            <!-- Gates injected here -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Canvas -->
+                <div id="workspace-container" class="flex-grow relative z-10">
+                    <svg id="wire-canvas"></svg>
+                    <!-- Draggable components go here -->
+                    
+                    <div id="workspace-empty-state" class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-50">
+                        <div class="text-center bg-white/80 p-6 rounded-xl shadow-sm backdrop-blur-sm border border-slate-200">
+                            <svg class="w-12 h-12 text-slate-400 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                            <p class="text-slate-600 font-medium">Drag components here</p>
+                            <p class="text-slate-400 text-sm mt-1">Connect nodes to see the Trace Table update!</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Sidebar: Trace Table -->
+                <div id="trace-sidebar" class="offcanvas-menu offcanvas-right md:static md:transform-none md:border-l md:w-80 flex flex-col bg-white">
+                    <div class="p-4 border-b border-slate-100 flex justify-between items-center md:hidden">
+                        <h3 class="font-bold text-slate-800">Trace Table</h3>
+                        <button class="text-slate-500 hover:text-slate-800" onclick="document.getElementById('trace-sidebar').classList.remove('open')">✕</button>
+                    </div>
+                    <div class="p-4 flex-grow overflow-y-auto flex flex-col bg-slate-50">
+                        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 hidden md:block">Real-time Trace Table</h3>
+                        
+                        <div id="trace-table-container" class="flex-grow flex items-center justify-center text-center text-slate-500 text-sm border border-slate-200 bg-white rounded-lg p-4 shadow-inner overflow-x-auto">
+                            Connect an Input to a Gate to see the Trace Table.
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-slate-900 text-slate-400 py-6 text-center border-t border-slate-800 mt-auto z-50 relative flex flex-col items-center gap-2">
+        <p class="text-sm font-semibold text-slate-300 tracking-wider uppercase">Made by K210209♤ Studios</p>
+        <p class="text-xs">Interactive Study Material - Tailored for Cambridge O Level CS 2210 (2026-2028)</p>
+    </footer>
+
+    <script>
+        
+        // Define logical operations
+        const logicFunctions = {
+            AND:  (a, b) => a & b,
+            OR:   (a, b) => a | b,
+            NOT:  (a)    => (a === 1 ? 0 : 1),
+            NAND: (a, b) => ((a & b) === 1 ? 0 : 1),
+            NOR:  (a, b) => ((a | b) === 1 ? 0 : 1),
+            XOR:  (a, b) => a ^ b
+        };
+
+        // Helper to construct HTML for algebraic expressions
+        // Ensures proper rendering of overlines as seen in the image
+        function formatAlgebra(lines) {
+            return `<div class="algebra-expr">${lines.join('<br>or<br>')}</div>`;
+        }
+
+        // Gate definitions carefully matching the provided image's notation
+        const gateData = [
+            { 
+                name: 'AND',  inputs: 2, 
+                algebra: formatAlgebra(["F = A &middot; B", "F = AB"]),
+                desc: 'Outputs 1 ONLY if ALL inputs are 1.' 
+            },
+            { 
+                name: 'OR',   inputs: 2, 
+                algebra: formatAlgebra(["F = A + B"]), 
+                desc: 'Outputs 1 if AT LEAST ONE input is 1.' 
+            },
+            { 
+                name: 'NOT',  inputs: 1, 
+                algebra: formatAlgebra([`F = <span class="overline">A</span>`, "F = A'"]), 
+                desc: 'Inverts the input. If 1, outputs 0.' 
+            },
+            { 
+                name: 'NAND', inputs: 2, 
+                // Overline covers both A and B
+                algebra: formatAlgebra([`F = <span class="overline">AB</span>`]), 
+                desc: 'Inverted AND. Outputs 0 ONLY if ALL inputs are 1.' 
+            },
+            { 
+                name: 'NOR',  inputs: 2, 
+                // Overline covers A + B
+                algebra: formatAlgebra([`F = <span class="overline">A + B</span>`]), 
+                desc: 'Inverted OR. Outputs 1 ONLY if ALL inputs are 0.' 
+            },
+            { 
+                name: 'XOR',  inputs: 2, 
+                algebra: formatAlgebra(["F = A &oplus; B"]),
+                desc: 'Exclusive OR. Outputs 1 if inputs are DIFFERENT.' 
+            }
+        ];
+
+        // Standard logic gate SVGs
+        const svgs = {
+            AND:  `<svg class="svg-gate" viewBox="0 0 100 60" width="60" height="36" stroke="currentColor" stroke-width="3" fill="none"><path d="M 0 15 L 20 15 M 0 45 L 20 45 M 80 30 L 100 30" stroke-width="2"/><path d="M 20 5 L 50 5 A 25 25 0 0 1 50 55 L 20 55 Z" fill="#eff6ff" stroke="#2563eb" /></svg>`,
+            OR:   `<svg class="svg-gate" viewBox="0 0 100 60" width="60" height="36" stroke="currentColor" stroke-width="3" fill="none"><path d="M 0 15 L 25 15 M 0 45 L 25 45 M 80 30 L 100 30" stroke-width="2"/><path d="M 20 5 C 40 5 60 15 80 30 C 60 45 40 55 20 55 C 32 40 32 20 20 5 Z" fill="#eff6ff" stroke="#2563eb"/></svg>`,
+            NOT:  `<svg class="svg-gate" viewBox="0 0 100 60" width="60" height="36" stroke="currentColor" stroke-width="3" fill="none"><path d="M 0 30 L 25 30 M 75 30 L 100 30" stroke-width="2"/><polygon points="25,10 65,30 25,50" fill="#eff6ff" stroke="#2563eb"/><circle cx="70" cy="30" r="5" fill="#eff6ff" stroke="#2563eb"/></svg>`,
+            NAND: `<svg class="svg-gate" viewBox="0 0 100 60" width="60" height="36" stroke="currentColor" stroke-width="3" fill="none"><path d="M 0 15 L 20 15 M 0 45 L 20 45 M 85 30 L 100 30" stroke-width="2"/><path d="M 20 5 L 45 5 A 25 25 0 0 1 45 55 L 20 55 Z" fill="#eff6ff" stroke="#2563eb"/><circle cx="75" cy="30" r="5" fill="#eff6ff" stroke="#2563eb"/></svg>`,
+            NOR:  `<svg class="svg-gate" viewBox="0 0 100 60" width="60" height="36" stroke="currentColor" stroke-width="3" fill="none"><path d="M 0 15 L 25 15 M 0 45 L 25 45 M 85 30 L 100 30" stroke-width="2"/><path d="M 20 5 C 40 5 60 15 75 30 C 60 45 40 55 20 55 C 32 40 32 20 20 5 Z" fill="#eff6ff" stroke="#2563eb"/><circle cx="80" cy="30" r="5" fill="#eff6ff" stroke="#2563eb"/></svg>`,
+            XOR:  `<svg class="svg-gate" viewBox="0 0 100 60" width="60" height="36" stroke="currentColor" stroke-width="3" fill="none"><path d="M 0 15 L 15 15 M 0 45 L 15 45 M 80 30 L 100 30" stroke-width="2"/><path d="M 12 5 C 24 20 24 40 12 55" stroke="#2563eb"/><path d="M 20 5 C 40 5 60 15 80 30 C 60 45 40 55 20 55 C 32 40 32 20 20 5 Z" fill="#eff6ff" stroke="#2563eb"/></svg>`
+        };
+
+        // Switch between home, gates, and builder views
+        function switchSection(targetId) {
+            document.querySelectorAll('main > section').forEach(sec => sec.classList.add('section-hidden'));
+            document.getElementById('sec-' + targetId).classList.remove('section-hidden');
+        }
+
+        // Handle mobile menu toggles
+        const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+        const mobileMenu = document.getElementById('mobile-menu');
+        const hamburgerIcon = document.getElementById('hamburger-icon');
+
+        mobileMenuBtn.addEventListener('click', () => {
+            mobileMenu.classList.toggle('hidden');
+            hamburgerIcon.setAttribute('d', mobileMenu.classList.contains('hidden') ? 'M4 6h16M4 12h16M4 18h16' : 'M6 18L18 6M6 6l12 12');
+        });
+
+        function closeMobileMenu() {
+            mobileMenu.classList.add('hidden');
+            hamburgerIcon.setAttribute('d', 'M4 6h16M4 12h16M4 18h16');
+        }
+
+        // Toggle sidebars in builder view (mobile)
+        document.getElementById('toggle-palette-btn').addEventListener('click', () => {
+            document.getElementById('palette-sidebar').classList.toggle('open');
+            document.getElementById('trace-sidebar').classList.remove('open');
+        });
+        document.getElementById('toggle-trace-btn').addEventListener('click', () => {
+            document.getElementById('trace-sidebar').classList.toggle('open');
+            document.getElementById('palette-sidebar').classList.remove('open');
+        });
+
+        // Generates the reference cards for logic gates
+        function renderGateReference() {
+            const grid = document.getElementById('gate-grid');
+            grid.innerHTML = ''; 
+            
+            gateData.forEach(gate => {
+                let tableHTML = '';
+                // Create truth table based on inputs
+                if (gate.inputs === 1) {
+                    tableHTML = `
+                        <table class="w-full text-center text-sm border-collapse bg-white">
+                            <thead class="bg-slate-800 text-white border-b-2 border-slate-700"><tr><th class="py-2 px-3 border-r border-slate-600 w-1/2">A</th><th class="py-2 px-3">F</th></tr></thead>
+                            <tbody class="text-slate-800 font-mono text-base">
+                                <tr class="hover:bg-slate-50"><td class="py-2 px-3 border-r border-slate-200 border-b border-slate-100">0</td><td class="py-2 px-3 border-b border-slate-100 font-bold">${logicFunctions[gate.name](0)}</td></tr>
+                                <tr class="hover:bg-slate-50"><td class="py-2 px-3 border-r border-slate-200">1</td><td class="py-2 px-3 font-bold">${logicFunctions[gate.name](1)}</td></tr>
+                            </tbody>
+                        </table>`;
+                } else {
+                    tableHTML = `
+                        <table class="w-full text-center text-sm border-collapse bg-white">
+                            <thead class="bg-slate-800 text-white border-b-2 border-slate-700"><tr><th class="py-2 px-3 border-r border-slate-600">A</th><th class="py-2 px-3 border-r border-slate-600">B</th><th class="py-2 px-3">F</th></tr></thead>
+                            <tbody class="text-slate-800 font-mono text-base">
+                                <tr class="hover:bg-slate-50"><td class="py-2 px-3 border-r border-slate-200 border-b border-slate-100">0</td><td class="py-2 px-3 border-r border-slate-200 border-b border-slate-100">0</td><td class="py-2 px-3 border-b border-slate-100 font-bold">${logicFunctions[gate.name](0,0)}</td></tr>
+                                <tr class="hover:bg-slate-50"><td class="py-2 px-3 border-r border-slate-200 border-b border-slate-100">0</td><td class="py-2 px-3 border-r border-slate-200 border-b border-slate-100">1</td><td class="py-2 px-3 border-b border-slate-100 font-bold">${logicFunctions[gate.name](0,1)}</td></tr>
+                                <tr class="hover:bg-slate-50"><td class="py-2 px-3 border-r border-slate-200 border-b border-slate-100">1</td><td class="py-2 px-3 border-r border-slate-200 border-b border-slate-100">0</td><td class="py-2 px-3 border-b border-slate-100 font-bold">${logicFunctions[gate.name](1,0)}</td></tr>
+                                <tr class="hover:bg-slate-50"><td class="py-2 px-3 border-r border-slate-200">1</td><td class="py-2 px-3 border-r border-slate-200">1</td><td class="py-2 px-3 font-bold">${logicFunctions[gate.name](1,1)}</td></tr>
+                            </tbody>
+                        </table>`;
+                }
+
+                // Append card to grid
+                grid.innerHTML += `
+                    <div class="gate-card bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col shadow-sm">
+                        <div class="bg-gradient-to-b from-slate-100 to-white p-4 flex justify-between items-center border-b border-slate-200">
+                            <h3 class="text-xl font-extrabold text-slate-800">${gate.name}</h3>
+                            <div class="text-blue-600 scale-125 transform origin-right">${svgs[gate.name]}</div>
+                        </div>
+                        
+                        <div class="p-5 flex-grow bg-white border-b border-slate-100">
+                            <div class="grid grid-cols-2 gap-4 h-full">
+                                <div class="flex flex-col justify-center text-center">
+                                    <div class="text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-2">Algebraic Function</div>
+                                    <div class="text-slate-700">${gate.algebra}</div>
+                                </div>
+                                <div class="flex flex-col justify-center pl-4 border-l border-slate-100">
+                                    <div class="text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-1">Description</div>
+                                    <div class="text-xs text-slate-600 leading-tight">${gate.desc}</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-50 p-4">
+                            <div class="text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-2 text-center">Truth Table</div>
+                            <div class="rounded-lg overflow-hidden border border-slate-200 shadow-sm max-w-[200px] mx-auto">
+                                ${tableHTML}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        // Workspace state variables
+        let nodes = []; 
+        let nodeIdCounter = 0;
+        let wires = []; 
+
+        const workspace = document.getElementById('workspace-container');
+        const wireCanvas = document.getElementById('wire-canvas');
+        const emptyStateText = document.getElementById('workspace-empty-state');
+        const paletteContainer = document.getElementById('palette-container');
+
+        // Dragging & wiring state
+        let isDraggingNode = false;
+        let draggedNodeId = null;
+        let dragOffsetX = 0, dragOffsetY = 0;
+
+        let isDrawingWire = false;
+        let wireStartNodeId = null;
+        let tempWireEnd = { x: 0, y: 0 }; 
+        let snappedTargetPin = null; 
+
+        // Populate sidebar palette
+        function initPalette() {
+            gateData.forEach(gate => {
+                const item = document.createElement('div');
+                item.className = 'palette-item bg-slate-50 border border-slate-200 rounded p-2 flex items-center justify-between shadow-sm hover:border-blue-300 hover:bg-blue-50 transition';
+                item.dataset.type = gate.name;
+                item.innerHTML = `
+                    <span class="font-bold text-slate-700">${gate.name}</span>
+                    <div class="w-10 h-6 flex items-center justify-center text-blue-500 scale-75 transform origin-right">${svgs[gate.name]}</div>
+                `;
+                paletteContainer.appendChild(item);
+            });
+
+            document.querySelectorAll('.palette-item').forEach(el => {
+                el.addEventListener('pointerdown', (e) => startPaletteDrag(e, el.dataset.type));
+            });
+        }
+
+        // Start dragging a new component from palette
+        function startPaletteDrag(e, type) {
+            e.preventDefault();
+            document.getElementById('palette-sidebar').classList.remove('open');
+
+            const rect = workspace.getBoundingClientRect();
+            // Default center if dragged from sidebar, otherwise use mouse pos
+            let startX = e.clientX > rect.left ? e.clientX - rect.left - 40 : (rect.width / 2) - 40; 
+            let startY = e.clientY > rect.top ? e.clientY - rect.top - 20 : (rect.height / 2) - 20;
+
+            const newNode = {
+                id: 'node_' + (nodeIdCounter++),
+                type: type,
+                x: startX,
+                y: startY,
+                state: 0, 
+                label: getNextLabel(), 
+                domElement: null
+            };
+
+            nodes.push(newNode);
+            createNodeDOM(newNode);
+            updateWorkspaceState();
+            
+            isDraggingNode = true;
+            draggedNodeId = newNode.id;
+            dragOffsetX = 40; 
+            dragOffsetY = 20; 
+        }
+
+        // Assign A, B, C etc to nodes
+        function getNextLabel() {
+            const usedLabels = nodes.map(n => n.label);
+            for (let letter of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+                if (!usedLabels.includes(letter)) return letter;
+            }
+            return "?"; 
+        }
+
+        // Build HTML for a node on the workspace
+        function createNodeDOM(node) {
+            const el = document.createElement('div');
+            el.className = 'builder-node';
+            el.id = node.id;
+            el.style.left = node.x + 'px';
+            el.style.top = node.y + 'px';
+
+            el.addEventListener('dblclick', (e) => { e.stopPropagation(); deleteNode(node.id); });
+
+            // Allow dragging
+            el.addEventListener('pointerdown', (e) => {
+                if (e.target.classList.contains('connection-pin')) return; 
+                isDraggingNode = true;
+                draggedNodeId = node.id;
+                const rect = el.getBoundingClientRect();
+                dragOffsetX = e.clientX - rect.left;
+                dragOffsetY = e.clientY - rect.top;
+                el.style.zIndex = 15; 
+            });
+
+            // Specific layout based on component type
+            if (node.type === 'INPUT') {
+                el.innerHTML = `
+                    <div class="font-bold text-slate-400 text-[10px] mb-1">INPUT <span class="text-blue-600 text-sm ml-1">${node.label}</span></div>
+                    <button class="input-toggle w-10 h-10 rounded-lg bg-slate-200 border border-slate-300 font-mono font-bold text-xl hover:bg-slate-300 transition shadow-sm">0</button>
+                    <div class="connection-pin pin-output pin-out-center" data-nodeid="${node.id}" data-type="out" title="Drag to connect"></div>
+                `;
+                const btn = el.querySelector('.input-toggle');
+                btn.addEventListener('pointerdown', (e) => {
+                    e.stopPropagation();
+                    node.state = node.state === 1 ? 0 : 1;
+                    btn.innerText = node.state;
+                    btn.className = `input-toggle w-10 h-10 rounded-lg font-mono font-bold text-xl transition shadow-sm ${node.state ? 'bg-blue-500 text-white border-blue-600' : 'bg-slate-200 text-black border-slate-300 hover:bg-slate-300'}`;
+                    evaluateCircuit();
+                });
+            } else if (node.type === 'OUTPUT') {
+                el.innerHTML = `
+                    <div class="connection-pin pin-input pin-in-center" data-nodeid="${node.id}" data-type="in" data-pinidx="0"></div>
+                    <div class="font-bold text-slate-700 text-xs mb-1">OUT <span class="text-blue-600">${node.label}</span></div>
+                    <div class="output-bulb text-3xl opacity-50 grayscale transition-all duration-300">💡</div>
+                `;
+            } else {
+                const gateInfo = gateData.find(g => g.name === node.type);
+                const pinsHTML = gateInfo.inputs === 1 
+                    ? `<div class="connection-pin pin-input pin-in-center" data-nodeid="${node.id}" data-type="in" data-pinidx="0"></div>`
+                    : `<div class="connection-pin pin-input pin-in-1-of-2" data-nodeid="${node.id}" data-type="in" data-pinidx="0"></div>
+                       <div class="connection-pin pin-input pin-in-2-of-2" data-nodeid="${node.id}" data-type="in" data-pinidx="1"></div>`;
+
+                el.innerHTML = `
+                    ${pinsHTML}
+                    <div class="absolute -top-3 -right-2 bg-slate-200 text-slate-700 text-[10px] font-bold px-1.5 rounded-sm">${node.label}</div>
+                    <div class="font-bold text-slate-800 text-[10px] mb-1 tracking-wider">${node.type}</div>
+                    <div class="text-blue-500">${svgs[node.type]}</div>
+                    <div class="connection-pin pin-output pin-out-center" data-nodeid="${node.id}" data-type="out"></div>
+                `;
+            }
+
+            node.domElement = el;
+            workspace.appendChild(el);
+            attachPinListeners(el);
+        }
+
+        // Handle clicking on connection dots
+        function attachPinListeners(nodeElement) {
+            nodeElement.querySelectorAll('.connection-pin').forEach(pin => {
+                pin.addEventListener('pointerdown', (e) => {
+                    e.stopPropagation();
+                    const type = pin.dataset.type; 
+                    const nodeId = pin.dataset.nodeid;
+
+                    if (type === 'out') {
+                        // Start drawing a wire
+                        isDrawingWire = true;
+                        wireStartNodeId = nodeId;
+                        snappedTargetPin = null;
+                        const rect = workspace.getBoundingClientRect();
+                        tempWireEnd.x = e.clientX - rect.left;
+                        tempWireEnd.y = e.clientY - rect.top;
+                        drawWires(); 
+                    } else if (type === 'in') {
+                        // Disconnect existing wire
+                        const pinIdx = parseInt(pin.dataset.pinidx);
+                        const idx = wires.findIndex(w => w.toNode === nodeId && w.toPin === pinIdx);
+                        if (idx !== -1) {
+                            wires.splice(idx, 1);
+                            evaluateCircuit();
+                        }
+                    }
+                });
+            });
+        }
+
+        // Global pointer move for dragging nodes and wires
+        workspace.addEventListener('pointermove', (e) => {
+            const rect = workspace.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            if (isDraggingNode && draggedNodeId) {
+                // Move node
+                const node = nodes.find(n => n.id === draggedNodeId);
+                if (node && node.domElement) {
+                    node.x = Math.max(0, Math.min(mouseX - dragOffsetX, rect.width - node.domElement.offsetWidth));
+                    node.y = Math.max(0, Math.min(mouseY - dragOffsetY, rect.height - node.domElement.offsetHeight));
+                    node.domElement.style.left = node.x + 'px';
+                    node.domElement.style.top = node.y + 'px';
+                    drawWires(); 
+                }
+            } else if (isDrawingWire) {
+                // Draw temp wire and check for magnetic snapping
+                let targetX = mouseX, targetY = mouseY;
+                snappedTargetPin = null;
+                let closestDist = 50; // Snapping radius
+
+                document.querySelectorAll('.snap-hover').forEach(el => el.classList.remove('snap-hover'));
+
+                nodes.forEach(node => {
+                    if (node.id === wireStartNodeId) return; 
+                    node.domElement.querySelectorAll('.pin-input').forEach(pin => {
+                        const pinIdx = parseInt(pin.dataset.pinidx || "0");
+                        const coords = getPinCoords(node.id, 'in', pinIdx);
+                        if (coords) {
+                            const dist = Math.hypot(coords.x - targetX, coords.y - targetY);
+                            if (dist < closestDist) {
+                                closestDist = dist;
+                                snappedTargetPin = { nodeId: node.id, pinIdx: pinIdx, el: pin };
+                                targetX = coords.x;
+                                targetY = coords.y;
+                            }
+                        }
+                    });
+                });
+
+                if (snappedTargetPin) snappedTargetPin.el.classList.add('snap-hover');
+                tempWireEnd.x = targetX;
+                tempWireEnd.y = targetY;
+                drawWires(); 
+            }
+        });
+
+        // Finish drag/draw actions
+        window.addEventListener('pointerup', () => {
+            if (isDraggingNode) {
+                const node = nodes.find(n => n.id === draggedNodeId);
+                if (node && node.domElement) node.domElement.style.zIndex = 10;
+                isDraggingNode = false;
+                draggedNodeId = null;
+            }
+            if (isDrawingWire) {
+                if (snappedTargetPin) {
+                    // Connect!
+                    const { nodeId: targetNodeId, pinIdx: targetPinIdx } = snappedTargetPin;
+                    // Remove old wire to this pin if exists
+                    const existingIdx = wires.findIndex(w => w.toNode === targetNodeId && w.toPin === targetPinIdx);
+                    if (existingIdx !== -1) wires.splice(existingIdx, 1);
+                    
+                    wires.push({ fromNode: wireStartNodeId, toNode: targetNodeId, toPin: targetPinIdx });
+                    evaluateCircuit(); 
+                }
+                isDrawingWire = false;
+                wireStartNodeId = null;
+                snappedTargetPin = null;
+                document.querySelectorAll('.snap-hover').forEach(el => el.classList.remove('snap-hover'));
+                drawWires(); 
+            }
+        });
+
+        // Delete a node and re-label
+        function deleteNode(id) {
+            const node = nodes.find(n => n.id === id);
+            if (node && node.domElement) node.domElement.remove();
+            
+            nodes = nodes.filter(n => n.id !== id);
+            wires = wires.filter(w => w.fromNode !== id && w.toNode !== id);
+            
+            let labelIdx = 0;
+            nodes.forEach(n => {
+                n.label = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[labelIdx++];
+                const labelEl = n.domElement.querySelector(n.type === 'INPUT' || n.type === 'OUTPUT' ? 'span.text-blue-600' : '.absolute.bg-slate-200');
+                if(labelEl) labelEl.innerText = n.label;
+            });
+
+            updateWorkspaceState();
+            evaluateCircuit();
+        }
+
+        window.builderClearWorkspace = function() {
+            nodes.forEach(n => { if (n.domElement) n.domElement.remove(); });
+            nodes = []; wires = []; nodeIdCounter = 0;
+            updateWorkspaceState(); evaluateCircuit();
+        }
+
+        function updateWorkspaceState() {
+            emptyStateText.style.display = nodes.length === 0 ? 'flex' : 'none';
+        }
+
+        // Get x,y of a specific pin
+        function getPinCoords(nodeId, type, pinIdx = 0) {
+            const node = nodes.find(n => n.id === nodeId);
+            if (!node || !node.domElement) return null;
+            let selector = `.connection-pin[data-type="${type}"]`;
+            if (type === 'in') selector += `[data-pinidx="${pinIdx}"]`;
+            const pinEl = node.domElement.querySelector(selector);
+            if (!pinEl) return null;
+            const pRect = pinEl.getBoundingClientRect(), wRect = workspace.getBoundingClientRect();
+            return { x: (pRect.left - wRect.left) + (pRect.width / 2), y: (pRect.top - wRect.top) + (pRect.height / 2) };
+        }
+
+        // Draw SVG wires on canvas
+        function drawWires() {
+            let svgHTML = '';
+            // Draw confirmed wires
+            wires.forEach((wire, index) => {
+                const s = getPinCoords(wire.fromNode, 'out');
+                const e = getPinCoords(wire.toNode, 'in', wire.toPin);
+                if (s && e) {
+                    const isActive = nodes.find(n => n.id === wire.fromNode)?.state === 1;
+                    const cpOff = Math.max(Math.abs(e.x - s.x) * 0.5, 40);
+                    const path = `M ${s.x} ${s.y} C ${s.x + cpOff} ${s.y}, ${e.x - cpOff} ${e.y}, ${e.x} ${e.y}`;
+                    svgHTML += `<path class="wire-path ${isActive ? 'active' : ''}" d="${path}" onclick="deleteWire(${index})"></path>`;
+                }
+            });
+            // Draw active dragging wire
+            if (isDrawingWire && wireStartNodeId) {
+                const s = getPinCoords(wireStartNodeId, 'out');
+                if (s) {
+                    const cpOff = Math.max(Math.abs(tempWireEnd.x - s.x) * 0.5, 40);
+                    const path = `M ${s.x} ${s.y} C ${s.x + cpOff} ${s.y}, ${tempWireEnd.x - cpOff} ${tempWireEnd.y}, ${tempWireEnd.x} ${tempWireEnd.y}`;
+                    svgHTML += `<path d="${path}" fill="none" stroke="#94a3b8" stroke-width="4" stroke-dasharray="8,8" stroke-linecap="round"></path>`;
+                }
+            }
+            wireCanvas.innerHTML = svgHTML;
+        }
+
+        window.deleteWire = function(index) { wires.splice(index, 1); evaluateCircuit(); }
+
+        // Calculate logic states across the board
+        function evaluateCircuit() {
+            // Loop enough times to propagate signals through deepest possible circuit
+            for (let i = 0; i < nodes.length + 2; i++) {
+                nodes.forEach(node => {
+                    if (node.type === 'INPUT') return; 
+
+                    let inputVals = [0, 0];
+                    wires.filter(w => w.toNode === node.id).forEach(w => {
+                        const source = nodes.find(n => n.id === w.fromNode);
+                        if (source) inputVals[w.toPin] = source.state; 
+                    });
+
+                    if (node.type === 'OUTPUT') {
+                        node.state = inputVals[0]; 
+                    } else {
+                        const func = logicFunctions[node.type];
+                        if (func) node.state = func(inputVals[0], inputVals[1]);
+                    }
+                });
+            }
+
+            // Update UI
+            nodes.forEach(node => {
+                const el = node.domElement;
+                if (!el) return;
+                
+                el.classList.toggle('active-logic', node.state === 1);
+                const outPin = el.querySelector('.pin-output');
+                if (outPin) outPin.classList.toggle('active', node.state === 1);
+
+                if (node.type === 'OUTPUT') {
+                    const bulb = el.querySelector('.output-bulb');
+                    if (bulb) {
+                        if (node.state === 1) {
+                            bulb.classList.replace('opacity-50', 'drop-shadow-[0_0_15px_rgba(250,204,21,0.8)]');
+                            bulb.classList.replace('grayscale', 'scale-110');
+                        } else {
+                            bulb.classList.replace('drop-shadow-[0_0_15px_rgba(250,204,21,0.8)]', 'opacity-50');
+                            bulb.classList.replace('scale-110', 'grayscale');
+                        }
+                    }
+                }
+            });
+            drawWires();
+            generateDynamicTraceTable();
+        }
+
+        // Build truth table for current circuit
+        function generateDynamicTraceTable() {
+            const tableContainer = document.getElementById('trace-table-container');
+            const inputs = nodes.filter(n => n.type === 'INPUT').sort((a,b) => a.label.localeCompare(b.label));
+            const connected = nodes.filter(n => n.type !== 'INPUT' && wires.some(w => w.toNode === n.id)).sort((a,b) => a.label.localeCompare(b.label));
+
+            if (inputs.length === 0 || connected.length === 0) {
+                tableContainer.innerHTML = 'Connect an Input to a Component to generate the Trace Table.';
+                tableContainer.className = 'flex-grow flex items-center justify-center text-center text-slate-500 text-sm border border-slate-200 bg-white rounded-lg p-4 shadow-inner overflow-x-auto';
+                return;
+            }
+
+            tableContainer.className = 'flex-grow flex items-center justify-start text-center text-sm border border-slate-200 bg-white rounded-lg p-4 shadow-inner overflow-x-auto';
+
+            if (inputs.length > 4) {
+                tableContainer.innerHTML = `<div class="text-red-500 font-bold">Too many inputs! Trace tables limited to 4 variables.</div>`;
+                return;
+            }
+
+            const numRows = Math.pow(2, inputs.length);
+            
+            // Build Headers
+            let html = `<table class="min-w-full text-center border-collapse shadow-sm"><thead class="bg-slate-800 text-white border-b-2 border-slate-700"><tr>`;
+            inputs.forEach(inp => html += `<th class="py-2 px-3 border-r border-slate-600"><span class="trace-label-badge">${inp.label}</span></th>`);
+            connected.forEach((node, idx) => {
+                const classes = `${node.type === 'OUTPUT' ? 'text-green-400 font-bold' : 'text-slate-200 font-medium'} ${idx < connected.length-1 ? 'border-r border-slate-600' : ''}`;
+                html += `<th class="py-2 px-3 ${classes}"><span class="trace-label-badge">${node.label}</span> ${node.type}</th>`;
+            });
+            html += `</tr></thead><tbody class="text-slate-800 font-mono text-sm bg-white">`;
+
+            // Evaluate all permutations
+            for (let i = 0; i < numRows; i++) {
+                let binStr = i.toString(2).padStart(inputs.length, '0');
+                
+                // Save actual user states
+                let actualStates = {};
+                nodes.forEach(n => actualStates[n.id] = n.state);
+
+                // Apply simulation states
+                inputs.forEach((inp, idx) => inp.state = parseInt(binStr[idx]));
+
+                // Run sim logic
+                for (let iter = 0; iter < nodes.length + 2; iter++) {
+                    nodes.forEach(node => {
+                        if (node.type === 'INPUT') return;
+                        let inVals = [0, 0];
+                        wires.filter(w => w.toNode === node.id).forEach(w => {
+                            const src = nodes.find(n => n.id === w.fromNode);
+                            if (src) inVals[w.toPin] = src.state; 
+                        });
+                        if (node.type === 'OUTPUT') {
+                            node.state = inVals[0]; 
+                        } else {
+                            const f = logicFunctions[node.type];
+                            if (f) node.state = f(inVals[0], inVals[1]);
+                        }
+                    });
+                }
+
+                // Check if this simulation row matches what the user sees on screen
+                let isMatch = inputs.every((inp, idx) => actualStates[inp.id] === parseInt(binStr[idx]));
+                const rowClass = isMatch ? 'bg-blue-50/70 border-l-4 border-blue-500 font-bold' : 'hover:bg-slate-50 border-l-4 border-transparent';
+
+                html += `<tr class="${rowClass} border-b border-slate-100">`;
+                
+                // Print simulation row inputs
+                inputs.forEach((inp, idx) => html += `<td class="py-2 px-3 border-r border-slate-200">${binStr[idx]}</td>`);
+
+                // Print simulation row outputs
+                connected.forEach((node, idx) => {
+                    const vStyle = node.state === 1 ? (node.type === 'OUTPUT' ? 'text-green-600 font-bold' : 'text-blue-600 font-bold') : 'text-slate-500';
+                    const bClass = idx < connected.length-1 ? 'border-r border-slate-200' : '';
+                    html += `<td class="py-2 px-3 bg-slate-50/50 ${bClass}"><span class="${vStyle}">${node.state}</span></td>`;
+                });
+
+                html += `</tr>`;
+
+                // Restore actual user states
+                nodes.forEach(n => n.state = actualStates[n.id]);
+            }
+            
+            html += `</tbody></table>`;
+            tableContainer.innerHTML = html;
+        }
+
+        // Init
+        window.onload = function() {
+            renderGateReference();
+            initPalette();
+            switchSection('home');
+        };
+
+    </script>
+</body>
+                              </html>
